@@ -1,0 +1,30 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/Azure/azure-dev/main/schemas/v1.0/azure.yaml.json
+
+name: payroll-document-processing
+metadata:
+  template: payroll-document-processing@0.0.1-beta
+services:
+  api:
+    project: ./src/functions
+    language: csharp
+    host: function
+  web:
+    project: ./src/frontend
+    language: js
+    host: staticwebapp
+    dist: build
+hooks:
+  postprovision:
+    windows:
+      - pwsh: |
+          $output = azd env get-values --output json | ConvertFrom-Json
+          $outputHashtable = @{}
+          $output.PSObject.Properties | ForEach-Object { $outputHashtable[$_.Name] = $_.Value }
+          
+          # Update function app settings
+          az functionapp config appsettings set --name $outputHashtable.AZURE_FUNCTION_APP_NAME --resource-group $outputHashtable.AZURE_RESOURCE_GROUP --settings @./scripts/function-settings.json
+          
+          # Upload PDF templates
+          az storage blob upload-batch --destination templates --source ./templates --account-name $outputHashtable.AZURE_STORAGE_ACCOUNT_NAME --auth-mode login
+        shell: pwsh
+        continueOnError: false
